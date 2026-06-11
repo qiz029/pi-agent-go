@@ -73,6 +73,8 @@ type Client struct {
 	noSession  bool
 	name       string
 	workDir    string
+	skills     []string
+	env        []string
 }
 
 // ClientOption is a functional option for configuring a Client.
@@ -117,6 +119,55 @@ func WithName(name string) ClientOption {
 func WithWorkDir(dir string) ClientOption {
 	return func(c *Client) {
 		c.workDir = dir
+	}
+}
+
+// WithSkill passes a --skill flag to the pi process. Repeatable — each call
+// adds another skill path. Skills are loaded by pi at startup and are available
+// as /skill:name commands for the agent to invoke.
+//
+// Paths can be:
+//   - A single SKILL.md file
+//   - A skill directory containing SKILL.md
+//   - A directory of skill directories (recursively discovered)
+//
+// Example:
+//
+//	client, _ := pi.NewClient(
+//	    pi.WithSkill("~/.pi/agent/skills/brave-search"),
+//	    pi.WithSkill("./my-project-skills"),
+//	)
+func WithSkill(path string) ClientOption {
+	return func(c *Client) {
+		c.skills = append(c.skills, path)
+	}
+}
+
+// WithEnv adds an environment variable for the pi subprocess. Repeatable.
+// Use this to inject API keys or other secrets without exposing them
+// in the parent process environment.
+//
+// Common environment variables:
+//
+//	ANTHROPIC_API_KEY    — Anthropic API key
+//	OPENAI_API_KEY       — OpenAI API key
+//	GOOGLE_API_KEY       — Google Gemini API key
+//	GROQ_API_KEY         — Groq API key
+//	DEEPSEEK_API_KEY     — DeepSeek API key
+//
+// Example:
+//
+//	client, _ := pi.NewClient(
+//	    pi.WithEnv("ANTHROPIC_API_KEY", os.Getenv("ANTHROPIC_API_KEY")),
+//	    pi.WithEnv("OPENAI_API_KEY", os.Getenv("OPENAI_API_KEY")),
+//	)
+//
+// The subprocess inherits the parent's environment by default, then
+// WithEnv entries are merged in. If you need to clear inherited vars,
+// set them to empty string.
+func WithEnv(key, value string) ClientOption {
+	return func(c *Client) {
+		c.env = append(c.env, key+"="+value)
 	}
 }
 
@@ -170,10 +221,16 @@ func NewClient(opts ...ClientOption) (*Client, error) {
 	if c.name != "" {
 		args = append(args, "--name", c.name)
 	}
+	for _, skill := range c.skills {
+		args = append(args, "--skill", skill)
+	}
 
 	c.cmd = exec.Command("pi", args...)
 	if c.workDir != "" {
 		c.cmd.Dir = c.workDir
+	}
+	if len(c.env) > 0 {
+		c.cmd.Env = append(os.Environ(), c.env...)
 	}
 
 	// Set up pipes

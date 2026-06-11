@@ -69,6 +69,9 @@ client, _ := pi.NewClient(
 	pi.WithNoSession(),
 	pi.WithName("my-work-session"),
 	pi.WithWorkDir("/path/to/project"),
+	pi.WithSkill("~/.pi/agent/skills/brave-search"),
+	pi.WithSkill("./my-project-skills"),
+	pi.WithEnv("ANTHROPIC_API_KEY", os.Getenv("ANTHROPIC_API_KEY")),
 	pi.WithEventHandler(myHandler),
 	pi.WithExtensionUI(myUIHandler),
 )
@@ -195,6 +198,66 @@ resp := <-respChan
 if !resp.Success {
 	fmt.Printf("Error: %s\n", resp.Error)
 }
+```
+
+## Skills
+
+Skills are reusable capability packages loaded at startup. Pi auto-discovers skills from `~/.pi/agent/skills/`, `.pi/skills/`, and package directories. You can explicitly inject additional skills with `WithSkill`:
+
+```go
+client, _ := pi.NewClient(
+    // Built-in skills (auto-discovered from ~/.pi/agent/skills/)
+    // Explicit skill paths:
+    pi.WithSkill("~/.pi/agent/skills/brave-search"),
+    pi.WithSkill("./my-project-skills/custom-tools"),
+)
+```
+
+Once loaded, skills are available as `/skill:name` commands. The agent invokes them on-demand based on task matching.
+
+See [Pi Skills Documentation](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/skills.md).
+
+## Session Management
+
+### Starting fresh
+
+By default, Pi persists sessions as JSONL files in `~/.pi/sessions/`. Use `WithSessionDir` to customize, or `WithNoSession` for transient sessions:
+
+```go
+client, _ := pi.NewClient(
+    pi.WithSessionDir("/home/user/work-sessions"),
+    pi.WithName("bugfix-2026-06"),
+)
+```
+
+### Resuming a session
+
+To restart a previous session, use `SwitchSession` after starting:
+
+```go
+client.Start()
+
+// Load a specific session file
+client.SwitchSession("/home/user/work-sessions/session-abc123.jsonl")
+
+// Get current session info
+state, _ := client.GetState()
+fmt.Println(state.SessionFile, state.SessionName)
+
+// Continue the conversation
+client.Prompt("Continue where we left off")
+```
+
+### Session operations
+
+```go
+client.NewSession()                           // Start fresh
+client.Fork("entry-id")                       // Branch from a message
+client.Clone()                                // Duplicate current branch
+client.SetSessionName("my-work")             // Name the session
+client.GetForkMessages()                      // List forkable messages
+client.ExportHTML("/tmp/session.html")        // Export for sharing
+client.GetSessionStats()                      // Token usage & cost
 ```
 
 ## API Overview
